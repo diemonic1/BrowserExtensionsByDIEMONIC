@@ -201,10 +201,15 @@
         return null;
     }
 
+    // Compiled once: building this big alternation on every call was a noticeable part of each scan.
+    const PRICE_PATTERN = new RegExp(`(${TOKEN_GROUP}\\s*[\\d][\\d\\s\\u00a0.,]*|[\\d][\\d\\s\\u00a0.,]*\\s*${TOKEN_GROUP})`, "gi");
+    const HAS_DIGIT = /\d/;
+
     function extractPriceParts(text) {
         const compact = String(text || "").replace(/\u00a0/g, " ");
         const matches = [];
-        const pattern = new RegExp(`(${TOKEN_GROUP}\\s*[\\d][\\d\\s\\u00a0.,]*|[\\d][\\d\\s\\u00a0.,]*\\s*${TOKEN_GROUP})`, "gi");
+        const pattern = PRICE_PATTERN;
+        pattern.lastIndex = 0;
 
         let hit;
         while ((hit = pattern.exec(compact)) !== null) {
@@ -244,6 +249,10 @@
 
         return matches;
     }
+
+    // Ancestors (or the element itself) whose text is never converted.
+    const SKIP_TEXT_SELECTOR = "script,style,textarea,code,pre,noscript,.dc-price-target,[data-ext-converted],[data-ext-price-mem],.a-price";
+    const SKIP_ELEMENT_SELECTOR = "script,style,textarea,code,pre,noscript,.dc-price-target,[data-ext-converted],[data-ext-price-mem],.a-price,.a-offscreen";
 
     function isElementVisible(element) {
         if (!element || !element.isConnected) {
@@ -429,9 +438,12 @@
                 return;
             }
             processed.add(span);
+            spanCount++;
 
             spanData.set(span, parsed);
         }
+
+        let spanCount = 0;
 
         // One delegated listener instead of per-span mouseenter: on sites like Amazon the price
         // can be covered by transparent link/overlay layers, so the span never becomes the event
@@ -451,7 +463,27 @@
             return null;
         }
 
+        // mousemove fires far more often than frames are drawn, and elementsFromPoint() forces a
+        // hit test of the whole page - so handle at most one move per frame, and none at all while
+        // the page has no converted prices yet.
+        let pendingMove = null;
         document.addEventListener("mousemove", (event) => {
+            if (!spanCount && !activeSpan) {
+                return;
+            }
+            if (pendingMove) {
+                pendingMove = event;
+                return;
+            }
+            pendingMove = event;
+            requestAnimationFrame(() => {
+                const last = pendingMove;
+                pendingMove = null;
+                handleMove(last);
+            });
+        }, { passive: true, capture: true });
+
+        function handleMove(event) {
             const span = findPriceSpanAt(event);
             if (span === activeSpan) {
                 return;
@@ -467,7 +499,7 @@
                 return;
             }
             showTooltip(tooltip, span.getBoundingClientRect(), text.replace(/\n/g, "<br>"));
-        }, { passive: true, capture: true });
+        }
 
         document.addEventListener("mouseleave", () => {
             activeSpan = null;
@@ -479,27 +511,16 @@
             const changes = [];
             let node;
             while ((node = walker.nextNode())) {
-                if (!node.parentElement) {
+                // Cheapest checks first. The visibility check reads layout (getComputedStyle,
+                // getClientRects) and so forces the browser to recalculate it - doing that for
+                // every text node on the page is what made scrolling on busy pages (Steam) lag.
+                // Now it only runs for text that actually looks like a foreign-currency price.
+                const text = node.nodeValue;
+                if (!text || text.length > 2000 || !HAS_DIGIT.test(text)) {
                     continue;
                 }
                 const parent = node.parentElement;
-                if (parent.closest("script,style,textarea,code,pre,noscript")) {
-                    continue;
-                }
-                if (parent.closest(".dc-price-target")) {
-                    continue;
-                }
-                if (parent.closest("[data-ext-converted], [data-ext-price-mem]")) {
-                    continue;
-                }
-                if (parent.closest(".a-price")) {
-                    continue;
-                }
-                const text = node.textContent;
-                if (!text || text.length > 2000) {
-                    continue;
-                }
-                if (!isTextNodeVisible(node)) {
+                if (!parent || parent.closest(SKIP_TEXT_SELECTOR)) {
                     continue;
                 }
 
@@ -511,10 +532,15 @@
                 const parsedParts = parts
                     .map((part) => ({ part, parsed: parsePriceCandidate(part.value) }))
                     .filter((item) => item.parsed && item.parsed.code !== "RUB");
-
-                if (parsedParts.length) {
-                    changes.push({ node, parsedParts });
+                if (!parsedParts.length) {
+                    continue;
                 }
+
+                if (!isTextNodeVisible(node)) {
+                    rememberHidden(node);
+                    continue;
+                }
+                changes.push({ node, parsedParts });
             }
 
             changes.forEach(({ node, parsedParts }) => {
@@ -707,9 +733,16 @@
             }
 
             const candidates = [container, ...container.querySelectorAll("*")];
+            // element.textContent of every element in a big subtree is quadratic work; only
+            // elements with at most 60 characters of text can hold a price here anyway.
+            const lengths = measureTextLengths(container, 60);
 
             candidates.forEach((element) => {
                 if (processed.has(element)) {
+                    return;
+                }
+                const length = lengths.get(element);
+                if (!length || length > 60) {
                     return;
                 }
                 if (element.childNodes.length <= 1) {
@@ -722,36 +755,31 @@
                     // actual child *elements* - textContent still joins them back together fine.
                     return;
                 }
-                if (element.closest("script,style,textarea,code,pre,noscript")) {
-                    return;
-                }
-                if (element.closest(".dc-price-target")) {
-                    return;
-                }
-                if (element.closest("[data-ext-converted], [data-ext-price-mem]")) {
-                    return;
-                }
-                if (element.closest(".a-price, .a-offscreen") || element.querySelector(".a-price")) {
-                    // Amazon prices are duplicated in the DOM (hidden + visible copy) - handled
-                    // separately by scanAmazonPrices().
-                    return;
-                }
-                if (element.querySelector(".dc-price-target")) {
-                    // The text-node pass already found and wrapped the price somewhere inside -
-                    // don't double up on the parent too.
-                    return;
-                }
-
                 const text = element.textContent;
-                if (!text || text.length > 60) {
+                if (!text || !HAS_DIGIT.test(text)) {
                     return;
                 }
-                if (!isElementVisible(element)) {
+                if (element.closest(SKIP_ELEMENT_SELECTOR)) {
+                    // Amazon prices (.a-price / .a-offscreen) are duplicated in the DOM (hidden +
+                    // visible copy) - handled separately by scanAmazonPrices().
+                    return;
+                }
+                if (element.querySelector(".a-price, .dc-price-target")) {
+                    // Amazon price inside, or the text-node pass already found and wrapped the
+                    // price somewhere inside - don't double up on the parent too.
                     return;
                 }
 
                 const parts = extractPriceParts(text);
-                if (!parts.length) {
+                if (!parts.length || !parts.some((part) => {
+                    const parsed = parsePriceCandidate(part.value);
+                    return parsed && parsed.code !== "RUB";
+                })) {
+                    return;
+                }
+                // Layout-reading check last (see scan()).
+                if (!isElementVisible(element)) {
+                    rememberHidden(element);
                     return;
                 }
 
@@ -768,33 +796,144 @@
             });
         }
 
-        scan(document.body);
+        // Text length of every element under container (what textContent.length would be, capped
+        // at cap + 1), computed bottom-up in one pass.
+        function measureTextLengths(container, cap) {
+            const order = [];
+            const stack = [container];
+            while (stack.length) {
+                const el = stack.pop();
+                order.push(el);
+                for (let child = el.firstElementChild; child; child = child.nextElementSibling) {
+                    stack.push(child);
+                }
+            }
+            const lengths = new Map();
+            // Children always come after their parent in "order" - walk it backwards.
+            for (let i = order.length - 1; i >= 0; i--) {
+                const el = order[i];
+                let length = 0;
+                for (let child = el.firstChild; child; child = child.nextSibling) {
+                    if (child.nodeType === Node.TEXT_NODE || child.nodeType === Node.CDATA_SECTION_NODE) {
+                        length += child.length;
+                    } else if (child.nodeType === Node.ELEMENT_NODE) {
+                        length += lengths.get(child) || 0;
+                    }
+                    if (length > cap) {
+                        length = cap + 1;
+                        break;
+                    }
+                }
+                lengths.set(el, length);
+            }
+            return lengths;
+        }
+
+        // Prices that were found but not visible yet (collapsed menus, hidden tabs, carousels).
+        // A class/style/hidden change can reveal them - only these get re-checked then, instead
+        // of rescanning the whole subtree of every element whose class or style changed (busy
+        // pages like Steam change classes and styles constantly while scrolling and hovering).
+        const hiddenCandidates = new Set();
+        const MAX_HIDDEN = 500;
+        function rememberHidden(node) {
+            if (hiddenCandidates.size >= MAX_HIDDEN) {
+                hiddenCandidates.delete(hiddenCandidates.values().next().value);
+            }
+            hiddenCandidates.add(node);
+        }
+
+        // Page changes are collected and handled in one batch when the page is idle (at most
+        // ~400 ms later), not synchronously on every single mutation.
+        const pendingRoots = new Set();
+        const changedAttributes = new Set();
+        let flushScheduled = false;
+        const whenIdle = window.requestIdleCallback
+            ? (fn) => window.requestIdleCallback(fn, { timeout: 400 })
+            : (fn) => window.setTimeout(fn, 150);
+
+        function scheduleFlush() {
+            if (flushScheduled) {
+                return;
+            }
+            flushScheduled = true;
+            whenIdle(flush);
+        }
+
+        function flush() {
+            flushScheduled = false;
+            const started = performance.now();
+
+            if (changedAttributes.size) {
+                if (hiddenCandidates.size) {
+                    const targets = [...changedAttributes];
+                    hiddenCandidates.forEach((node) => {
+                        if (!node.isConnected) {
+                            hiddenCandidates.delete(node);
+                            return;
+                        }
+                        if (targets.some((target) => target === node || target.contains(node))) {
+                            hiddenCandidates.delete(node);
+                            pendingRoots.add(node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+                        }
+                    });
+                }
+                changedAttributes.clear();
+            }
+
+            const queued = [...pendingRoots].filter((root) => root && root.isConnected);
+            pendingRoots.clear();
+            const queuedSet = new Set(queued);
+            // A root inside another queued root gets scanned with it anyway.
+            const roots = queued.filter((root) => {
+                for (let p = root.parentElement; p; p = p.parentElement) {
+                    if (queuedSet.has(p)) {
+                        return false;
+                    }
+                }
+                return !root.closest(".dc-price-target");
+            });
+
+            for (let i = 0; i < roots.length; i++) {
+                // Don't hold the page for long in one go - the rest waits for the next idle moment.
+                if (i > 0 && performance.now() - started > 12) {
+                    roots.slice(i).forEach((root) => pendingRoots.add(root));
+                    scheduleFlush();
+                    break;
+                }
+                try {
+                    scan(roots[i]);
+                } catch (e) {
+                    // A page re-render raced the scan - skip this root.
+                }
+            }
+            // Everything observed during this synchronous pass is our own wrapping of prices.
+            observer.takeRecords();
+        }
 
         const observer = new MutationObserver((mutations) => {
-            mutations.forEach((mutation) => {
+            for (const mutation of mutations) {
                 if (mutation.type === "childList") {
                     mutation.addedNodes.forEach((added) => {
                         if (added.nodeType === Node.ELEMENT_NODE) {
-                            scan(added);
-                            return;
-                        }
-                        if (added.nodeType === Node.TEXT_NODE && added.parentElement) {
-                            scan(added.parentElement);
+                            pendingRoots.add(added);
+                        } else if (added.nodeType === Node.TEXT_NODE && added.parentElement) {
+                            pendingRoots.add(added.parentElement);
                         }
                     });
-                    return;
+                } else if (mutation.type === "attributes") {
+                    if (hiddenCandidates.size && mutation.target.nodeType === Node.ELEMENT_NODE) {
+                        changedAttributes.add(mutation.target);
+                    }
+                } else if (mutation.type === "characterData" && mutation.target.parentElement) {
+                    pendingRoots.add(mutation.target.parentElement);
                 }
-
-                if (mutation.type === "attributes" && mutation.target.nodeType === Node.ELEMENT_NODE) {
-                    scan(mutation.target);
-                    return;
-                }
-
-                if (mutation.type === "characterData" && mutation.target.parentElement) {
-                    scan(mutation.target.parentElement);
-                }
-            });
+            }
+            if (pendingRoots.size || changedAttributes.size) {
+                scheduleFlush();
+            }
         });
+
+        scan(document.body);
 
         observer.observe(document.body, {
             childList: true,
