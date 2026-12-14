@@ -1,0 +1,24 @@
+{
+   "extName": { "message": "D!EMONIC | MyBrowser Sync" },
+   "extShortName": { "message": "MyBrowser Sync" },
+   "extDescription": { "message": "Two-way sync of this browser's bookmarks with the MyBrowser app on your computer. The browser's own cloud sync carries the changes further." },
+
+   "btnEnable": { "message": "Turn on sync" },
+   "btnSyncNow": { "message": "Sync now" },
+   "btnReconnect": { "message": "Try again" },
+
+   "stSearching": { "message": "MyBrowser is not running" },
+   "stSearchingText": { "message": "Start MyBrowser on this computer — the extension connects to it by itself and keeps checking every 30 seconds." },
+   "stConnecting": { "message": "Connecting…" },
+   "stConnectingText": { "message": "MyBrowser found, waiting for its answer." },
+   "stAsking": { "message": "Confirm in MyBrowser" },
+   "stAskingText": { "message": "MyBrowser asks whether to sync bookmarks with this browser. Answer in its window." },
+   "stActive": { "message": "Bookmarks are synced" },
+   "stActiveText": { "message": "MyBrowser profile: $1\nBookmarks bar and Other bookmarks change together in both browsers." },
+   "stOff": { "message": "Sync is off" },
+   "stOffText": { "message": "MyBrowser is running, but syncing with this browser is not turned on for profile $1." },
+   "stBusy": { "message": "Synced with another browser" },
+   "stBusyText": { "message": "MyBrowser profile $1 already syncs bookmarks with $2. Turn that off in MyBrowser settings (Bookmarks) to sync with this browser." },
+   "stNoProfile": { "message": "No MyBrowser profile is open" },
+   "stNoProfileText": { "message": "Open a profile in MyBrowser — syncing resumes by itself." }
+}

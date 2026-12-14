@@ -1,0 +1,24 @@
+{
+   "extName": { "message": "D!EMONIC | MyBrowser Sync" },
+   "extShortName": { "message": "MyBrowser Sync" },
+   "extDescription": { "message": "Двусторонняя синхронизация закладок этого браузера с программой MyBrowser на вашем компьютере. Дальше в облако их отправляет синхронизация самого браузера." },
+
+   "btnEnable": { "message": "Включить синхронизацию" },
+   "btnSyncNow": { "message": "Синхронизировать сейчас" },
+   "btnReconnect": { "message": "Повторить" },
+
+   "stSearching": { "message": "MyBrowser не запущен" },
+   "stSearchingText": { "message": "Запустите MyBrowser на этом компьютере — расширение подключится само, оно проверяет каждые 30 секунд." },
+   "stConnecting": { "message": "Подключение…" },
+   "stConnectingText": { "message": "MyBrowser найден, ждём его ответа." },
+   "stAsking": { "message": "Подтвердите в MyBrowser" },
+   "stAskingText": { "message": "MyBrowser спрашивает, синхронизировать ли закладки с этим браузером. Ответьте в его окне." },
+   "stActive": { "message": "Закладки синхронизируются" },
+   "stActiveText": { "message": "Профиль MyBrowser: $1\nПанель закладок и «Другие закладки» меняются вместе в обоих браузерах." },
+   "stOff": { "message": "Синхронизация выключена" },
+   "stOffText": { "message": "MyBrowser запущен, но синхронизация с этим браузером в профиле «$1» не включена." },
+   "stBusy": { "message": "Синхронизация с другим браузером" },
+   "stBusyText": { "message": "Профиль MyBrowser «$1» уже синхронизирует закладки с браузером $2. Отключите её в настройках MyBrowser (раздел «Закладки»), чтобы синхронизировать с этим." },
+   "stNoProfile": { "message": "В MyBrowser не открыт профиль" },
+   "stNoProfileText": { "message": "Откройте профиль в MyBrowser — синхронизация продолжится сама." }
+}
