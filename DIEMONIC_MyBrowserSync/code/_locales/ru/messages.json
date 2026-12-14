@@ -1,7 +1,7 @@
 {
    "extName": { "message": "D!EMONIC | MyBrowser Sync" },
    "extShortName": { "message": "MyBrowser Sync" },
-   "extDescription": { "message": "Двусторонняя синхронизация закладок этого браузера с программой MyBrowser на вашем компьютере. Дальше в облако их отправляет синхронизация самого браузера." },
+   "extDescription": { "message": "Двусторонняя синхронизация закладок этого браузера с программой MyBrowser. Дальше в облако их отправит сам браузер." },
 
    "btnEnable": { "message": "Включить синхронизацию" },
    "btnSyncNow": { "message": "Синхронизировать сейчас" },

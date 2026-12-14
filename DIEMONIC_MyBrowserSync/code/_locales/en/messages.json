@@ -1,7 +1,7 @@
 {
    "extName": { "message": "D!EMONIC | MyBrowser Sync" },
    "extShortName": { "message": "MyBrowser Sync" },
-   "extDescription": { "message": "Two-way sync of this browser's bookmarks with the MyBrowser app on your computer. The browser's own cloud sync carries the changes further." },
+   "extDescription": { "message": "Two-way bookmark sync between this browser and the MyBrowser app. The browser's own cloud sync carries changes further." },
 
    "btnEnable": { "message": "Turn on sync" },
    "btnSyncNow": { "message": "Sync now" },
